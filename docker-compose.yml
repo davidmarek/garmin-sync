@@ -1,0 +1,55 @@
+# The MCP server and the tunnel that connects it to ChatGPT.
+# No ports are published: the tunnel only makes outbound connections.
+name: garmin-sync
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+services:
+  garmin-sync:
+    build: .
+    user: "${KEY_OWNER:-1000:1000}"
+    environment:
+      - TZ=${TZ:?set TZ in .env}
+      - GARMIN_SYNC_HOST=0.0.0.0
+      - GARMIN_SYNC_ALLOWED_HOSTS=garmin-sync:8000,localhost:8000
+      - GARMIN_SYNC_KEY_FILE=/keys/connect-personal-api-key
+    volumes:
+      # The folder rather than the file, so a replaced key is seen without a restart.
+      - ${GARMIN_KEY_DIR:-~/.config/garmin}:/keys:ro
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request as r; r.urlopen('http://localhost:8000/health', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      start_interval: 1s
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    logging: *logging
+
+  tunnel:
+    image: ghcr.io/openai/tunnel-client:v0.0.23
+    user: "${KEY_OWNER:-1000:1000}"
+    command: ["--control-plane.api-key=file:/run/tunnel-key"]
+    environment:
+      - CONTROL_PLANE_TUNNEL_ID=${CONTROL_PLANE_TUNNEL_ID:?set CONTROL_PLANE_TUNNEL_ID in .env}
+      - MCP_SERVER_URL=http://garmin-sync:8000/mcp
+    volumes:
+      - ${TUNNEL_KEY_FILE:-~/.config/garmin-sync/tunnel-key}:/run/tunnel-key:ro
+    depends_on:
+      garmin-sync:
+        condition: service_healthy
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    logging: *logging
