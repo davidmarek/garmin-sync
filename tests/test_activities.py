@@ -28,6 +28,7 @@ SKI_SPLITS = [
         "distance": 2000.0,
         "elevationLoss": 250.0,
         "duration": 300.0,
+        "movingDuration": 180.0,
         "maxDistance": 2000,
     },
     {"splitType": "SKI_LIFT_SPLIT", "noOfSplits": 1, "distance": 1500.0, "duration": 400.0},
@@ -55,6 +56,7 @@ def ski_recording() -> Recording:
                 "total_distance": 2000.0,
                 "total_descent": 250,
                 "total_timer_time": 300.0,
+                "total_moving_time": 180.0,
                 "max_speed": 15.0,
             },
         ],
@@ -67,6 +69,9 @@ def test_skiing_does_not_count_the_lifts():
     assert answer["skied_distance_m"] == 2000
     assert answer["skied_descent_m"] == 250
     assert answer["lift_distance_m"] == 1500
+    assert answer["skiing_duration_including_stops_s"] == 300
+    assert answer["skiing_moving_duration_s"] == 180
+    assert "add up to a little less" in answer["laps_are"]
     assert "distance_m" not in answer
     assert "avg_speed_kmh" not in answer
     assert answer["laps"] == [
@@ -76,6 +81,7 @@ def test_skiing_does_not_count_the_lifts():
             "distance_m": 2000,
             "descent_m": 250,
             "duration_s": 300,
+            "moving_duration_s": 180,
             "max_speed_kmh": 54.0,
             "avg_heart_rate_bpm": 130,
         }

@@ -77,7 +77,9 @@ def _with_lifts_apart(shaped: dict[str, Any], activity: Message) -> dict[str, An
             "ski_runs": runs.get("noOfSplits"),
             "skied_distance_m": rounded(runs.get("distance")),
             "skied_descent_m": rounded(runs.get("elevationLoss")),
-            "skiing_duration_s": rounded(runs.get("duration")),
+            "skiing_duration_including_stops_s": rounded(runs.get("duration")),
+            # Garmin leaves this out of the activity list.
+            "skiing_moving_duration_s": rounded(runs.get("movingDuration")),
             "longest_ski_run_m": rounded(runs.get("maxDistance")),
             "lift_rides": lifts.get("noOfSplits"),
             "lift_distance_m": rounded(lifts.get("distance")),
@@ -217,7 +219,7 @@ def activity_details(
         ski_runs = _ski_runs(recording)
         if ski_runs:
             # Garmin's own laps mix runs with lifts.
-            details["laps_are"] = "ski runs, without the lifts"
+            details["laps_are"] = SKI_RUNS_NOTE
             details["laps"] = ski_runs
         else:
             details["laps"] = _laps(recording, sport)
@@ -420,6 +422,15 @@ def _swum(recording: Recording, lap: Message) -> dict[str, Any]:
         "seconds_per_length": [round(length["total_timer_time"]) for length in lengths] or None,
         "strokes_per_length": [length.get("total_strokes") for length in lengths] or None,
     }
+
+
+# Garmin's distance per run is about 20 m short of the track recorded during that run, for a reason
+# it doesn't give. Its total for all runs does match the track, so that is the one to trust.
+SKI_RUNS_NOTE = (
+    "Ski runs, without the lifts. duration_s includes stops during the run, moving_duration_s "
+    "does not. Garmin measures single runs slightly short, so they can add up to a little less "
+    "than skied_distance_m, which is the more accurate total."
+)
 
 
 def _ski_runs(recording: Recording) -> list[dict[str, Any]]:
