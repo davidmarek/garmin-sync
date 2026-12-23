@@ -7,7 +7,7 @@ from typing import Any
 from garmin_sync.activities.laps import general_laps
 from garmin_sync.activities.samples import average, start_offset
 from garmin_sync.activities.splits import split_summary
-from garmin_sync.activities.sport import Cadence
+from garmin_sync.activities.sport import Cadence, Sport
 from garmin_sync.fit import Message, Recording
 from garmin_sync.units import compact, kmh, rounded
 
@@ -29,7 +29,7 @@ SKI_RUNS_NOTE = (
 )
 
 
-class LiftSkiing:
+class LiftSkiing(Sport):
     cadence = Cadence("cadence_rpm")
     distance_name = "distance_including_lifts_m"
 

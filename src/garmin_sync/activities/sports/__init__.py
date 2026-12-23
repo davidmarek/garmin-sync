@@ -1,6 +1,6 @@
 """The sports that need something of their own.
 
-To add one, write a class with the methods of `Sport` and list it in `SPORTS`. Activities that
+To add one, write a class that implements `Sport` and list it in `SPORTS`. Activities that
 none of them match are shown as `AnySport`.
 """
 

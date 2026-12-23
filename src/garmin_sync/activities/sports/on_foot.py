@@ -6,7 +6,7 @@ from typing import Any
 
 from garmin_sync.activities.laps import general_laps
 from garmin_sync.activities.splits import split_summary
-from garmin_sync.activities.sport import Cadence
+from garmin_sync.activities.sport import Cadence, Sport
 from garmin_sync.fit import Message, Recording
 from garmin_sync.units import kmh, pace, rounded
 
@@ -23,7 +23,7 @@ TYPES = (
 )
 
 
-class OnFoot:
+class OnFoot(Sport):
     # The watch counts one foot.
     cadence = Cadence("cadence_steps_per_min", factor=2)
     distance_name = "distance_m"

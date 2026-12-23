@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from garmin_sync.activities.laps import general_laps
-from garmin_sync.activities.sport import Cadence
+from garmin_sync.activities.sport import Cadence, Sport
 from garmin_sync.fit import Message, Recording
 from garmin_sync.units import compact, pace_per_100m, rounded
 
@@ -21,7 +21,7 @@ REST_FIELDS = (
 )
 
 
-class Swimming:
+class Swimming(Sport):
     cadence = Cadence("cadence_strokes_per_min")
     distance_name = "distance_m"
 
