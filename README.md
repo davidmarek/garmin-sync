@@ -79,3 +79,7 @@ uv run garmin-sync   # http://127.0.0.1:8000/mcp
 ```
 
 The tests use invented data and need no key.
+
+## License
+
+[MIT](LICENSE)
