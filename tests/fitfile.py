@@ -51,14 +51,15 @@ def fit_file(records: list[dict], laps: list[dict]) -> bytes:
     return content + struct.pack("<H", compute_crc(content))
 
 
-def archive(name: str, content: bytes) -> bytes:
+def archive(*entries: tuple[str, bytes]) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as files:
-        files.writestr(name, content)
+        for name, content in entries:
+            files.writestr(name, content)
     return buffer.getvalue()
 
 
-def run_archive(duration: int = 600) -> bytes:
+def run_file(duration: int = 600) -> bytes:
     """A run at 3 m/s with two laps of equal length."""
     records = [
         {
@@ -81,4 +82,4 @@ def run_archive(duration: int = 600) -> bytes:
         }
         for start, heart_rate in ((0, 140), (half, 160))
     ]
-    return archive("1_ACTIVITY.fit", fit_file(records, laps))
+    return fit_file(records, laps)

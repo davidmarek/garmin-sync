@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from datetime import date, timedelta
 from typing import Any
@@ -15,14 +16,18 @@ from garmin_personal_api import (
     resolve_api_key,
 )
 
+from garmin_sync.errors import NextStep, Problem
+
+_log = logging.getLogger(__name__)
+
 # Garmin answers 400 to sleep summary ranges somewhere between 33 and 60 days.
 SLEEP_SUMMARY_MAX_DAYS = 28
 
 KEY_PAGE = "https://connect.garmin.com/app/settings/personalApiToken"
 
 
-class GarminError(Exception):
-    """A failure whose message is meant for the person asking."""
+class GarminError(Problem):
+    """Garmin could not answer."""
 
 
 class NotFound(GarminError):
@@ -50,13 +55,17 @@ class Garmin:
                 # A cached token can be revoked early; a new one settles whether the key is bad.
                 return self._attempt(request, force_refresh=True)
         except HttpError as error:
+            _log.warning("%s %s answered HTTP %d", error.method, error.url, error.status_code)
             raise _readable(error) from error
         except requests.RequestException as error:
+            _log.warning("Request to Garmin failed: %r", error)
             raise GarminError(
-                "Could not get a usable answer from Garmin Connect. Try again later."
+                "Could not get a usable answer from Garmin Connect.", NextStep.RETRY_LATER
             ) from error
         except (GarminPersonalApiError, OSError) as error:
-            raise GarminError(f"The server could not log in to Garmin: {error}") from error
+            raise GarminError(
+                f"The server could not log in to Garmin: {error}", NextStep.ASK_USER
+            ) from error
 
     def _attempt[T](
         self, request: Callable[[GarminPersonalApiClient], T], *, force_refresh: bool
@@ -101,7 +110,8 @@ class Garmin:
         if activity_type not in self._activity_parents:
             parents = sorted(key for key, parent in self._activity_parents.items() if not parent)
             raise GarminError(
-                f"Unknown activity type {activity_type!r}. Main types: {', '.join(parents)}."
+                f"Unknown activity type {activity_type!r}. Main types: {', '.join(parents)}.",
+                NextStep.FIX_REQUEST,
             )
         parent = self._activity_parents[activity_type]
         return (parent, activity_type) if parent else (activity_type, None)
@@ -158,11 +168,21 @@ def _readable(error: HttpError) -> GarminError:
         case 401 | 403:
             return GarminError(
                 "Garmin rejected the API key. It has probably expired or was deleted: create a "
-                f"new key at {KEY_PAGE} and save it in the server's key file."
+                f"new key at {KEY_PAGE} and save it in the server's key file.",
+                NextStep.ASK_USER,
             )
         case 404:
-            return NotFound("Garmin has no such item.")
+            return NotFound("Garmin has no such item.", NextStep.FIX_REQUEST)
         case 429:
-            return GarminError("Garmin's rate limit was reached. Try again in a while.")
+            return GarminError("Garmin's rate limit was reached.", NextStep.RETRY_LATER)
+        case 504:
+            return GarminError(
+                "Garmin timed out preparing its answer (HTTP 504).", NextStep.RETRY_LATER
+            )
+        case status if status >= 500:
+            return GarminError(f"Garmin has a problem (HTTP {status}).", NextStep.RETRY_LATER)
         case status:
-            return GarminError(f"Garmin answered with an error (HTTP {status}).")
+            # Garmin refused a request that this server built, so the caller cannot fix it.
+            return GarminError(
+                f"Garmin did not accept the request (HTTP {status}).", NextStep.REPORT_BUG
+            )

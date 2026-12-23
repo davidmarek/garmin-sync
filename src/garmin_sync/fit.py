@@ -20,10 +20,15 @@ class Recording:
 
     laps: list[dict[str, Any]] = field(default_factory=list)
     samples: list[dict[str, Any]] = field(default_factory=list)
+    ignored_files: int = 0
 
 
 def read_recording(archive: bytes) -> Recording:
-    """Read the FIT file inside Garmin's ZIP download."""
+    """Read the FIT file inside Garmin's ZIP download.
+
+    Only one file has been seen so far. Any others are counted rather than merged,
+    because they could hold the same laps again.
+    """
     recording = Recording()
     try:
         with zipfile.ZipFile(io.BytesIO(archive)) as files:
@@ -31,6 +36,7 @@ def read_recording(archive: bytes) -> Recording:
             if not names:
                 raise UnreadableFile("The activity was not recorded as a FIT file.")
             content = files.read(names[0])
+            recording.ignored_files = len(names) - 1
         with fitdecode.FitReader(io.BytesIO(content)) as messages:
             for message in messages:
                 if message.frame_type != fitdecode.FIT_FRAME_DATA:

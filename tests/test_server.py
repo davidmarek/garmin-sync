@@ -1,13 +1,18 @@
 """Drives the tools through an MCP client, with Garmin replaced by a fake."""
 
 import asyncio
+import io
 import json
+import logging
+import re
 from datetime import date, timedelta
 
 import pytest
-from fitfile import archive, run_archive
+from fitfile import archive, run_file
 from mcp import Client
 
+from garmin_sync.calls import configure_logging
+from garmin_sync.errors import NextStep
 from garmin_sync.garmin import GarminError, NotFound
 from garmin_sync.server import create_server
 
@@ -77,14 +82,14 @@ class FakeGarmin:
 
     def activity(self, activity_id):
         if activity_id != 1:
-            raise NotFound("Garmin has no such item.")
+            raise NotFound("Garmin has no such item.", NextStep.FIX_REQUEST)
         return RUN_DETAILS
 
     def workouts(self, activity_id):
         return [PLAN]
 
     def activity_file(self, activity_id):
-        return run_archive()
+        return archive(("1_ACTIVITY.fit", run_file()))
 
     def sleep(self, day):
         return night(day) if day == date(2026, 1, 5) else None
@@ -192,21 +197,21 @@ def test_activity_details_include_laps_series_and_workout(call):
     assert answer["workouts"][0]["steps"][0]["target_pace_min_per_km"] == "4:10-6:40"
 
 
-@pytest.mark.parametrize("content", [b"not a zip", archive("1.gpx", b"<gpx/>")])
+@pytest.mark.parametrize("content", [b"not a zip", archive(("1.gpx", b"<gpx/>"))])
 def test_activity_without_a_readable_file_still_has_totals(call, garmin, content):
     garmin.activity_file = lambda activity_id: content
     answer = call("get_activity", activity_id=1)
     assert answer["distance_m"] == 1800
-    assert "No laps or time series" in answer["note"]
+    assert "No laps or time series" in answer["notes"][0]
     assert "laps" not in answer
 
 
 def test_manually_entered_activity_has_no_file(call, garmin):
     def missing(activity_id):
-        raise NotFound("Garmin has no such item.")
+        raise NotFound("Garmin has no such item.", NextStep.FIX_REQUEST)
 
     garmin.activity_file = missing
-    assert "no recorded file" in call("get_activity", activity_id=1)["note"]
+    assert "no recorded file" in call("get_activity", activity_id=1)["notes"][0]
 
 
 def test_unknown_activity_is_explained(call):
@@ -254,9 +259,86 @@ def test_impossible_periods_are_explained(call, start, end, reason):
     assert reason in call("list_sleep", start_date=start, end_date=end)
 
 
-def test_garmin_failures_reach_the_assistant(call, garmin):
-    def expired(start, end):
-        raise GarminError("Create a new key.")
+def failing(error):
+    def fail(*_):
+        raise error
 
-    garmin.sleeps = expired
-    assert "Create a new key." in call("list_sleep")
+    return fail
+
+
+def ref_in(text: str) -> str:
+    return re.search(r"\(ref ([0-9a-f]{6})\)", text)[1]
+
+
+@pytest.fixture
+def log():
+    """What the server's log would show, with reference codes."""
+    configure_logging()
+    root = logging.getLogger()
+    stream = io.StringIO()
+    root.handlers[0].setStream(stream)
+    yield stream.getvalue
+    root.handlers.clear()
+
+
+def test_garmin_failures_say_what_to_do_and_can_be_found_in_the_log(call, garmin, log):
+    garmin.sleeps = failing(GarminError("Create a new key.", NextStep.ASK_USER))
+    answer = call("list_sleep", end_date="2026-01-05")
+    assert answer.startswith(f"Create a new key. {NextStep.ASK_USER}")
+    line = next(line for line in log().splitlines() if f"[{ref_in(answer)}]" in line)
+    assert "WARNING" in line
+    assert '"list_sleep" {"end_date": "2026-01-05"} failed' in line
+
+
+def test_bugs_hide_internals_from_the_caller_but_not_from_the_log(call, garmin, log):
+    garmin.sleeps = failing(KeyError("secret detail"))
+    answer = call("list_sleep")
+    assert NextStep.REPORT_BUG in answer
+    assert "secret detail" not in answer
+    assert f"ERROR [{ref_in(answer)}]" in log()
+    assert "KeyError: 'secret detail'" in log()
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "reason"),
+    [("list_sleep", {"start_date": "yesterday"}, "start_date:"), ("nonsense", {}, "nonsense")],
+)
+def test_wrong_requests_are_explained_and_logged(call, log, tool, arguments, reason):
+    answer = call(tool, **arguments)
+    assert reason in answer
+    assert NextStep.FIX_REQUEST in answer
+    assert f"[{ref_in(answer)}]" in log()
+
+
+def test_successful_calls_are_logged_without_their_data(call, log):
+    call("get_sleep", day="2026-01-05")
+    assert '"get_sleep" {"day": "2026-01-05"} ok in' in log()
+    assert "score" not in log()
+
+
+def test_line_breaks_in_arguments_cannot_fake_log_lines(call, log):
+    call("list_activities", activity_type="x\n2026 INFO fake")
+    assert len(log().splitlines()) == 1
+
+
+def test_missing_laps_are_noted_and_logged(call, garmin, log):
+    garmin.activity_file = failing(GarminError("Garmin timed out.", NextStep.RETRY_LATER))
+    answer = call("get_activity", activity_id=1)
+    note = answer["notes"][0]
+    assert "Garmin timed out. The totals are still correct." in note
+    assert f"WARNING [{ref_in(note)}]" in log()
+
+
+def test_failed_workout_lookup_keeps_the_rest(call, garmin):
+    garmin.workouts = failing(GarminError("Garmin timed out.", NextStep.RETRY_LATER))
+    answer = call("get_activity", activity_id=1)
+    assert len(answer["laps"]) == 2
+    assert "which workout" in answer["notes"][0]
+
+
+def test_extra_recordings_are_not_ignored_silently(call, garmin):
+    recording = run_file()
+    garmin.activity_file = lambda _: archive(("1.fit", recording), ("2.fit", recording))
+    answer = call("get_activity", activity_id=1)
+    assert len(answer["laps"]) == 2
+    assert "2 recordings and only the first was read" in answer["notes"][0]

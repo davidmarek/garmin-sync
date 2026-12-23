@@ -2,6 +2,10 @@
 # No ports are published: the tunnel only makes outbound connections.
 name: garmin-sync
 
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
 services:
   garmin-sync:
     build: .
@@ -29,6 +33,7 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
+    logging: *logging
 
   tunnel:
     image: ghcr.io/openai/tunnel-client:v0.0.23
@@ -47,3 +52,4 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
+    logging: *logging

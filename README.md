@@ -57,7 +57,16 @@ Both containers start again after a reboot.
 - **The Garmin key expires** after at most a year. Garmin sends an email a week before,
   and the tools then say that a new key is needed. Repeat step 1; no restart is needed.
 - **Tools changed?** Refresh the plugin in ChatGPT so that it sees the new list.
-- **Logs:** `docker compose logs -f`
+- **Something failed?** Every error, and every note about missing data, ends with a code
+  such as `(ref 7f3a9c)`. Find that call, with its arguments and the Garmin request behind it:
+
+  ```sh
+  docker compose logs garmin-sync | grep 7f3a9c
+  ```
+
+  For a server bug, add `-A 60` to see the traceback. The log holds no health data.
+- **No laps for an activity?** Garmin sometimes times out (HTTP 504) on activity files. The
+  totals still work, and the laps may be back later the same day.
 
 ## Development
 

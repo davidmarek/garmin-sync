@@ -9,6 +9,7 @@ import pytest
 import requests
 
 from garmin_sync import garmin as module
+from garmin_sync.errors import NextStep
 from garmin_sync.garmin import Garmin, GarminError, NotFound
 
 
@@ -117,3 +118,21 @@ def test_replaced_key_file_is_used_without_a_restart(http, tmp_path):
     key_file.write_text("second")
     garmin.heart_rate_zones()
     assert sum("/token" in url for url in http.requests) == 2
+
+
+@pytest.mark.parametrize(
+    ("status", "next_step"),
+    [
+        (400, NextStep.REPORT_BUG),
+        (403, NextStep.ASK_USER),
+        (404, NextStep.FIX_REQUEST),
+        (429, NextStep.RETRY_LATER),
+        (504, NextStep.RETRY_LATER),
+    ],
+)
+def test_failed_requests_are_logged_and_classified(http, caplog, status, next_step):
+    http.answers["/files/activity/7"] = (status, "<html>")
+    with pytest.raises(GarminError) as failure:
+        Garmin().activity_file(7)
+    assert failure.value.next_step is next_step
+    assert f"/download-service/files/activity/7 answered HTTP {status}" in caplog.text
