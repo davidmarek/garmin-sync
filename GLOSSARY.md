@@ -33,7 +33,7 @@ The time from the start of an activity to its end, including pauses of the recor
 _Avoid_: Total time
 
 **Best effort**:
-The fastest elapsed time over a standard distance, such as 5 km, anywhere within an activity.
+The fastest timer time over a standard distance, such as 5 km, anywhere within an activity. Garmin's own figure uses elapsed time instead.
 _Avoid_: Fastest split, record
 
 **Training context**:

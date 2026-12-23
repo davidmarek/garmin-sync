@@ -26,6 +26,7 @@ class Recording:
     splits: list[Message] = field(default_factory=list)
     times_in_zones: list[Message] = field(default_factory=list)
     workouts: list[Message] = field(default_factory=list)
+    events: list[Message] = field(default_factory=list)
     ignored_files: int = 0
 
 
@@ -37,6 +38,7 @@ COLLECTED = {
     "split": "splits",
     "time_in_zone": "times_in_zones",
     "workout": "workouts",
+    "event": "events",
 }
 
 

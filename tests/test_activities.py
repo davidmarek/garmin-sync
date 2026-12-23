@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from garmin_sync.activities import activity_details, activity_part, activity_summary
+from garmin_sync.activities import activity_details, activity_part, activity_summary, best_efforts
 from garmin_sync.fit import Recording
 
 START = datetime(2026, 1, 5, 8, 0, tzinfo=UTC)
@@ -298,3 +298,41 @@ def test_each_clock_is_named():
         assert answer["moving_duration_s"] == 1911
         assert answer["elapsed_duration_s"] == 1971
         assert "duration_s" not in answer
+
+
+def paused_run() -> Recording:
+    """1200 m at 4 m/s, with the watch paused for a minute after 600 m."""
+    return Recording(
+        samples=[
+            {"timestamp": at(second if second <= 150 else second + 60), "distance": second * 4.0}
+            for second in range(301)
+        ],
+        events=[
+            {"event": "timer", "event_type": "start", "timestamp": at(0)},
+            {"event": "timer", "event_type": "stop_all", "timestamp": at(150)},
+            {"event": "timer", "event_type": "start", "timestamp": at(210)},
+            {"event": "timer", "event_type": "stop_all", "timestamp": at(360)},
+        ],
+    )
+
+
+def test_best_efforts_leave_out_pauses():
+    answer = best_efforts({"fastestSplit_1000": 310.0, "fastestSplit_5000": 9000.0}, paused_run())
+    # The run is too short for 5 km, whatever Garmin says.
+    assert answer["best_efforts_timer_s"] == {"1_km": 250}
+    assert answer["best_efforts_elapsed_s"] == {"1_km": 310, "5_km": 9000}
+
+
+def test_best_effort_is_the_fastest_stretch():
+    distances = [0, 300, 600, 1100, 1600, 1900]
+    samples = [
+        {"timestamp": at(100 * index), "distance": distance}
+        for index, distance in enumerate(distances)
+    ]
+    answer = best_efforts({"fastestSplit_1000": 200.0}, Recording(samples=samples))
+    assert answer["best_efforts_timer_s"] == {"1_km": 200}
+
+
+def test_best_efforts_without_recorded_distance_are_only_garmins():
+    answer = best_efforts({"fastestSplit_100": 181.0}, Recording(samples=[{"timestamp": at(0)}]))
+    assert answer == {"best_efforts_elapsed_s": {"100_m": 181}}
