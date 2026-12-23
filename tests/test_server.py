@@ -342,3 +342,26 @@ def test_extra_recordings_are_not_ignored_silently(call, garmin):
     answer = call("get_activity", activity_id=1)
     assert len(answer["laps"]) == 2
     assert "2 recordings and only the first was read" in answer["notes"][0]
+
+
+def test_zoom_returns_only_that_part(call):
+    answer = call("get_activity", activity_id=1, from_minute=5, to_minute=6)
+    assert set(answer) == {"activity_id", "name", "type", "time_series"}
+    assert answer["time_series"]["offset_s"] == list(range(300, 360))
+    assert set(answer["time_series"]["heart_rate_bpm"]) == {160}
+
+
+@pytest.mark.parametrize(
+    ("part", "reason"),
+    [
+        ({"from_minute": 6, "to_minute": 5}, "must be after"),
+        ({"from_minute": 90}, "Nothing was recorded"),
+    ],
+)
+def test_impossible_zooms_are_explained(call, part, reason):
+    assert reason in call("get_activity", activity_id=1, **part)
+
+
+def test_zoom_without_a_recording_is_an_error(call, garmin):
+    garmin.activity_file = failing(NotFound("Garmin has no such item.", NextStep.FIX_REQUEST))
+    assert "no recorded file" in call("get_activity", activity_id=1, from_minute=1)

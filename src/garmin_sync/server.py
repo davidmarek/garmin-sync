@@ -15,7 +15,7 @@ from pydantic import Field
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse
 
-from garmin_sync import shape
+from garmin_sync import activities, shape
 from garmin_sync.calls import ReportingServer, configure_logging, current_ref
 from garmin_sync.errors import NextStep, Problem
 from garmin_sync.fit import UnreadableFile, read_recording
@@ -34,6 +34,8 @@ have followed.
 - A sleep is dated by the morning the user woke up: Monday's sleep is Sunday night into Monday.
 - To analyse training, start with list_activities, open the interesting ones with get_activity, \
 and use get_training_context to see how recovered the user was.
+- When comparing laps with a workout, match workout_step to step, and read the workout's \
+description: it can hold targets that the steps lack.
 - Today's values can still change during the day.
 - When a call fails or an answer has notes, tell the user, including the ref code. They can \
 find it in the server's log.
@@ -53,6 +55,23 @@ def _period(start: date | None, end: date | None) -> tuple[date, date]:
     if (end - start).days >= MAX_DAYS:
         raise Problem(f"Ask for at most {MAX_DAYS} days at a time.", NextStep.FIX_REQUEST)
     return start, end
+
+
+def _part(
+    garmin: Garmin, activity: dict[str, Any], from_minute: float, to_minute: float | None
+) -> dict[str, Any]:
+    try:
+        recording = read_recording(garmin.activity_file(activity["activityId"]))
+    except NotFound:
+        raise Problem(
+            "The activity has no recorded file to zoom into.", NextStep.FIX_REQUEST
+        ) from None
+    except UnreadableFile as error:
+        raise Problem(str(error), NextStep.FIX_REQUEST) from error
+    part = activities.activity_part(activity, recording, from_minute, to_minute)
+    if part is None:
+        raise Problem("Nothing was recorded in that part.", NextStep.FIX_REQUEST)
+    return part
 
 
 def create_server(garmin: Garmin) -> MCPServer:
@@ -97,22 +116,35 @@ def create_server(garmin: Garmin) -> MCPServer:
             activity_type=activity_type,
         )
         return {
-            "activities": [shape.activity_summary(activity) for activity in found[:limit]],
+            "activities": [activities.activity_summary(activity) for activity in found[:limit]],
             "has_more": len(found) > limit,
         }
 
     @tool("Get activity details")
     def get_activity(
         activity_id: Annotated[int, Field(gt=0, description="From list_activities.")],
+        from_minute: Annotated[
+            float | None,
+            Field(ge=0, description="Zoom in: start of the part to return, from the start."),
+        ] = None,
+        to_minute: Annotated[
+            float | None, Field(gt=0, description="Zoom in: end of the part to return.")
+        ] = None,
     ) -> dict[str, Any]:
-        """Get one activity in detail: totals, laps, the workout it followed, and heart rate,
-        speed, cadence, power and altitude over time (condensed to about 150 points)."""
+        """Get one activity in detail: totals, time in zones, laps, the workout it followed, and
+        heart rate, speed, cadence, power and altitude over time (condensed to about 150 points).
+        With from_minute or to_minute, get only that part over time, in finer detail."""
+        zoom = from_minute is not None or to_minute is not None
+        if to_minute is not None and to_minute <= (from_minute or 0):
+            raise Problem("to_minute must be after from_minute.", NextStep.FIX_REQUEST)
         try:
             activity = garmin.activity(activity_id)
         except NotFound:
             raise Problem(
                 f"There is no activity with ID {activity_id}.", NextStep.FIX_REQUEST
             ) from None
+        if zoom:
+            return _part(garmin, activity, from_minute or 0, to_minute)
         notes: list[str] = []
 
         def note(text: str) -> None:
@@ -137,7 +169,7 @@ def create_server(garmin: Garmin) -> MCPServer:
             workouts = garmin.workouts(activity_id)
         except GarminError as error:
             note(f"Could not check which workout this followed: {error} {error.next_step}")
-        details = shape.activity_details(activity, workouts, recording)
+        details = activities.activity_details(activity, workouts, recording)
         return details | ({"notes": notes} if notes else {})
 
     @tool("List sleep")
