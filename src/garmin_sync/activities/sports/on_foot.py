@@ -10,7 +10,17 @@ from garmin_sync.activities.sport import Cadence
 from garmin_sync.fit import Message, Recording
 from garmin_sync.units import kmh, pace, rounded
 
-TYPES = ("running", "walking", "hiking")
+# Garmin's types of running, walking and hiking. Most contain one of the first three.
+TYPES = (
+    "running",
+    "walking",
+    "hiking",
+    "canicross",
+    "obstacle_run",
+    "rucking",
+    "ultra_run",
+    "virtual_run",
+)
 
 
 class OnFoot:

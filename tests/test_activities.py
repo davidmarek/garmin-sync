@@ -2,7 +2,14 @@
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from garmin_sync.activities import activity_details, activity_part, activity_summary, best_efforts
+from garmin_sync.activities.sports import sport_of
+from garmin_sync.activities.sports.any_sport import AnySport
+from garmin_sync.activities.sports.lift_skiing import LiftSkiing
+from garmin_sync.activities.sports.on_foot import OnFoot
+from garmin_sync.activities.sports.swimming import Swimming
 from garmin_sync.fit import Recording
 
 START = datetime(2026, 1, 5, 8, 0, tzinfo=UTC)
@@ -336,3 +343,21 @@ def test_best_effort_is_the_fastest_stretch():
 def test_best_efforts_without_recorded_distance_are_only_garmins():
     answer = best_efforts({"fastestSplit_100": 181.0}, Recording(samples=[{"timestamp": at(0)}]))
     assert answer == {"best_efforts_elapsed_s": {"100_m": 181}}
+
+
+@pytest.mark.parametrize(
+    ("type_key", "splits", "sport"),
+    [
+        ("trail_running", [], OnFoot),
+        ("ultra_run", [], OnFoot),
+        ("virtual_run", [], OnFoot),
+        ("rucking", [], OnFoot),
+        ("lap_swimming", [], Swimming),
+        ("resort_snowboarding", SKI_SPLITS, LiftSkiing),
+        ("resort_skiing", [], AnySport),
+        ("a_new_garmin_type", [], AnySport),
+        (None, [], AnySport),
+    ],
+)
+def test_each_activity_finds_its_sport(type_key, splits, sport):
+    assert isinstance(sport_of(type_key, {"splitSummaries": splits}), sport)
