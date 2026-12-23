@@ -69,7 +69,7 @@ def test_skiing_does_not_count_the_lifts():
     assert answer["skied_distance_m"] == 2000
     assert answer["skied_descent_m"] == 250
     assert answer["lift_distance_m"] == 1500
-    assert answer["skiing_duration_including_stops_s"] == 300
+    assert answer["skiing_timer_duration_s"] == 300
     assert answer["skiing_moving_duration_s"] == 180
     assert "add up to a little less" in answer["laps_are"]
     assert "distance_m" not in answer
@@ -80,7 +80,7 @@ def test_skiing_does_not_count_the_lifts():
             "start_offset_s": 400,
             "distance_m": 2000,
             "descent_m": 250,
-            "duration_s": 300,
+            "timer_duration_s": 300,
             "moving_duration_s": 180,
             "max_speed_kmh": 54.0,
             "avg_heart_rate_bpm": 130,
@@ -247,7 +247,7 @@ def test_pool_swim_shows_lengths_and_rests():
     swim, rest = answer["laps"]
     assert (swim["stroke"], swim["seconds_per_length"]) == ("freestyle", [40, 45])
     assert swim["strokes_per_length"] == [20, 22]
-    assert rest == {"lap": 2, "intensity": "rest", "duration_s": 15}
+    assert rest == {"lap": 2, "intensity": "rest", "timer_duration_s": 15}
 
 
 def test_stops_do_not_hide_the_walking_pace():
@@ -270,7 +270,7 @@ def test_best_efforts_are_named_by_distance():
             "pr": True,
         }
     )
-    assert row["best_efforts_s"] == {"1_km": 290, "1_mile": 480, "5_km": 1500}
+    assert row["best_efforts_elapsed_s"] == {"1_km": 290, "1_mile": 480, "5_km": 1500}
     assert row["personal_record"] is True
 
 
@@ -287,3 +287,14 @@ def test_long_activities_are_coarse_until_zoomed():
     assert (part["offset_s"][0], part["offset_s"][-1]) == (3600, 3898)
     assert (part["heart_rate_bpm"][0], part["heart_rate_bpm"][-1]) == (60, 64)
     assert activity_part(garmin, recording, 500, None) is None
+
+
+def test_each_clock_is_named():
+    times = {"duration": 1928.0, "movingDuration": 1911.0, "elapsedDuration": 1971.0}
+    row = activity_summary({"activityId": 1} | times)
+    details = activity_details(activity("running", **times), [], None)
+    for answer in (row, details):
+        assert answer["timer_duration_s"] == 1928
+        assert answer["moving_duration_s"] == 1911
+        assert answer["elapsed_duration_s"] == 1971
+        assert "duration_s" not in answer

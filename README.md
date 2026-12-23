@@ -16,7 +16,7 @@ to OpenAI, including locations. The words used are defined in
 | Tool | Returns |
 |------|---------|
 | `list_activities` | Activities with their key numbers, by date and type |
-| `get_activity` | Totals, time in zones, laps, the workout it followed, and a condensed time series; or part of the activity in finer detail |
+| `get_activity` | Totals, best efforts, time in zones, laps, the workout it followed, and a condensed time series; or part of the activity in finer detail |
 | `list_sleep` | Score, times and stages per night |
 | `get_sleep` | One night in detail, with HRV through the night |
 | `get_training_context` | Resting heart rate, HRV and Body Battery per day, VO2 max, heart rate zones |

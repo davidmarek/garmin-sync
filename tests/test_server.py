@@ -30,6 +30,7 @@ RUN = {
     "hrTimeInZone_3": 300.0,
     "hrTimeInZone_4": 0.0,
     "hrTimeInZone_5": 0.0,
+    "fastestSplit_1000": 320.0,
     "ownerFullName": "Somebody",
 }
 RUN_DETAILS = {
@@ -260,7 +261,7 @@ def test_impossible_periods_are_explained(call, start, end, reason):
 
 
 def failing(error):
-    def fail(*_):
+    def fail(*_, **__):
         raise error
 
     return fail
@@ -365,3 +366,19 @@ def test_impossible_zooms_are_explained(call, part, reason):
 def test_zoom_without_a_recording_is_an_error(call, garmin):
     garmin.activity_file = failing(NotFound("Garmin has no such item.", NextStep.FIX_REQUEST))
     assert "no recorded file" in call("get_activity", activity_id=1, from_minute=1)
+
+
+def test_details_have_the_same_best_efforts_as_the_list(call, garmin):
+    row = call("list_activities")["activities"][0]
+    answer = call("get_activity", activity_id=1)
+    assert answer["best_efforts_elapsed_s"] == row["best_efforts_elapsed_s"] == {"1_km": 320}
+    day = date(2026, 1, 5)
+    assert (garmin.asked["start_date"], garmin.asked["end_date"]) == (day, day)
+
+
+def test_details_survive_without_best_efforts(call, garmin):
+    garmin.activities = failing(GarminError("Garmin timed out.", NextStep.RETRY_LATER))
+    answer = call("get_activity", activity_id=1)
+    assert answer["laps"]
+    assert "best_efforts_elapsed_s" not in answer
+    assert "Could not get the best efforts" in answer["notes"][0]

@@ -77,13 +77,13 @@ def _with_lifts_apart(shaped: dict[str, Any], activity: Message) -> dict[str, An
             "ski_runs": runs.get("noOfSplits"),
             "skied_distance_m": rounded(runs.get("distance")),
             "skied_descent_m": rounded(runs.get("elevationLoss")),
-            "skiing_duration_including_stops_s": rounded(runs.get("duration")),
+            "skiing_timer_duration_s": rounded(runs.get("duration")),
             # Garmin leaves this out of the activity list.
             "skiing_moving_duration_s": rounded(runs.get("movingDuration")),
             "longest_ski_run_m": rounded(runs.get("maxDistance")),
             "lift_rides": lifts.get("noOfSplits"),
             "lift_distance_m": rounded(lifts.get("distance")),
-            "lift_duration_s": rounded(lifts.get("duration")),
+            "lift_timer_duration_s": rounded(lifts.get("duration")),
         }
     )
 
@@ -104,8 +104,9 @@ def activity_summary(activity: Message) -> dict[str, Any]:
             "start_local": to_second(activity.get("startTimeLocal")),
             "location": activity.get("locationName"),
             "distance_m": rounded(activity.get("distance")),
-            "duration_s": rounded(activity.get("duration")),
+            "timer_duration_s": rounded(activity.get("duration")),
             "moving_duration_s": rounded(activity.get("movingDuration")),
+            "elapsed_duration_s": rounded(activity.get("elapsedDuration")),
             **sport.speed("avg_", activity.get("averageSpeed")),
             **sport.speed("avg_moving_", _moving_speed(activity)),
             "elevation_gain_m": rounded(activity.get("elevationGain")),
@@ -119,21 +120,32 @@ def activity_summary(activity: Message) -> dict[str, Any]:
             "anaerobic_training_effect_0_to_5": rounded(activity.get("anaerobicTrainingEffect"), 1),
             "main_benefit": activity.get("trainingEffectLabel"),
             "calories_kcal": rounded(activity.get("calories")),
-            "best_efforts_s": _best_efforts(activity) or None,
-            "personal_record": activity.get("pr") or None,
+            **best_efforts(activity),
         }
     )
     return _with_lifts_apart(shaped, activity)
 
 
-def _best_efforts(activity: Message) -> dict[str, int]:
-    """The fastest time over each standard distance within the activity."""
+def best_efforts(activity: Message) -> dict[str, Any]:
+    """The fastest time over each standard distance, which Garmin only puts in the activity list.
+
+    Garmin measures these by elapsed time: a pause in the middle counts, so a best effort can
+    be longer than the whole activity's timer.
+    """
     found = {}
     for key, seconds in activity.items():
         name, _, distance = key.partition("_")
         if name == "fastestSplit" and distance.isdecimal() and seconds:
             found[int(distance)] = round(seconds)
-    return {_distance_name(meters): found[meters] for meters in sorted(found)}
+    return compact(
+        {
+            "best_efforts_elapsed_s": {
+                _distance_name(meters): found[meters] for meters in sorted(found)
+            }
+            or None,
+            "personal_record": activity.get("pr") or None,
+        }
+    )
 
 
 def _distance_name(meters: int) -> str:
@@ -165,7 +177,7 @@ def activity_details(
         "start_latitude": rounded(summary.get("startLatitude"), 5),
         "start_longitude": rounded(summary.get("startLongitude"), 5),
         "distance_m": rounded(summary.get("distance")),
-        "duration_s": rounded(summary.get("duration")),
+        "timer_duration_s": rounded(summary.get("duration")),
         "moving_duration_s": rounded(summary.get("movingDuration")),
         "elapsed_duration_s": rounded(summary.get("elapsedDuration")),
         **sport.speed("avg_", summary.get("averageSpeed")),
@@ -378,7 +390,7 @@ def _lap(
         "intensity": lap.get("intensity"),
         # A number is a trigger that the public FIT profile does not name.
         "ended_by": ended_by if isinstance(ended_by, str) else None,
-        "duration_s": rounded(lap.get("total_timer_time")),
+        "timer_duration_s": rounded(lap.get("total_timer_time")),
         "avg_heart_rate_bpm": lap.get("avg_heart_rate"),
         "max_heart_rate_bpm": lap.get("max_heart_rate"),
     }
@@ -427,9 +439,8 @@ def _swum(recording: Recording, lap: Message) -> dict[str, Any]:
 # Garmin's distance per run is about 20 m short of the track recorded during that run, for a reason
 # it doesn't give. Its total for all runs does match the track, so that is the one to trust.
 SKI_RUNS_NOTE = (
-    "Ski runs, without the lifts. duration_s includes stops during the run, moving_duration_s "
-    "does not. Garmin measures single runs slightly short, so they can add up to a little less "
-    "than skied_distance_m, which is the more accurate total."
+    "Ski runs, without the lifts. Garmin measures single runs slightly short, so they "
+    "can add up to a little less than skied_distance_m, which is the more accurate total."
 )
 
 
@@ -445,7 +456,7 @@ def _ski_runs(recording: Recording) -> list[dict[str, Any]]:
                 "start_offset_s": _offset(run, start),
                 "distance_m": rounded(run.get("total_distance")),
                 "descent_m": run.get("total_descent"),
-                "duration_s": rounded(run.get("total_timer_time")),
+                "timer_duration_s": rounded(run.get("total_timer_time")),
                 "moving_duration_s": rounded(run.get("total_moving_time")),
                 "max_speed_kmh": kmh(run.get("max_speed")),
                 "avg_heart_rate_bpm": _average(

@@ -36,6 +36,10 @@ have followed.
 and use get_training_context to see how recovered the user was.
 - When comparing laps with a workout, match workout_step to step, and read the workout's \
 description: it can hold targets that the steps lack.
+- Activities have three clocks. Timer: while the watch was recording, including standing still. \
+Moving: only while moving. Elapsed: from start to finish, including pauses of the recording. \
+Average pace and speed use the timer unless the name says moving.
+- Best efforts use the elapsed clock, so a pause in the middle makes them slower.
 - Today's values can still change during the day.
 - When a call fails or an answer has notes, tell the user, including the ref code. They can \
 find it in the server's log.
@@ -72,6 +76,19 @@ def _part(
     if part is None:
         raise Problem("Nothing was recorded in that part.", NextStep.FIX_REQUEST)
     return part
+
+
+def _best_efforts(garmin: Garmin, activity: dict[str, Any]) -> dict[str, Any]:
+    """Look the activity up in that day's list, the only place Garmin gives its best efforts."""
+    started = (activity.get("summaryDTO") or {}).get("startTimeLocal")
+    if not started:
+        return {}
+    day = date.fromisoformat(started[:10])
+    found = garmin.activities(start=0, limit=100, start_date=day, end_date=day, activity_type=None)
+    for row in found:
+        if row["activityId"] == activity["activityId"]:
+            return activities.best_efforts(row)
+    return {}
 
 
 def create_server(garmin: Garmin) -> MCPServer:
@@ -170,6 +187,10 @@ def create_server(garmin: Garmin) -> MCPServer:
         except GarminError as error:
             note(f"Could not check which workout this followed: {error} {error.next_step}")
         details = activities.activity_details(activity, workouts, recording)
+        try:
+            details |= _best_efforts(garmin, activity)
+        except GarminError as error:
+            note(f"Could not get the best efforts: {error} {error.next_step}")
         return details | ({"notes": notes} if notes else {})
 
     @tool("List sleep")
