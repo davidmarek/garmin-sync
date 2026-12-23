@@ -20,6 +20,22 @@ _Avoid_: Night of, sleep session
 A consecutive part of an activity, ended by a workout step, a set distance, the lap button or the end of the activity.
 _Avoid_: Split, interval
 
+**Timer time**:
+How long an activity was being recorded, including standing still but not pauses of the recording.
+_Avoid_: Duration, active time
+
+**Moving time**:
+The part of the timer time in which the person was moving.
+_Avoid_: Active time
+
+**Elapsed time**:
+The time from the start of an activity to its end, including pauses of the recording.
+_Avoid_: Total time
+
+**Best effort**:
+The fastest timer time over a standard distance, such as 5 km, anywhere within an activity. Garmin's own figure uses elapsed time instead.
+_Avoid_: Fastest split, record
+
 **Training context**:
 The day-by-day recovery and fitness measurements that help interpret activities: resting heart rate, HRV, Body Battery, VO2 max and heart rate zones.
 _Avoid_: Wellness, readiness
