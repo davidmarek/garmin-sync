@@ -3,6 +3,7 @@ name = "garmin-sync"
 version = "0.1.0"
 description = "Read-only MCP server for one person's Garmin activities and sleep"
 readme = "README.md"
+license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
     "fitdecode>=0.11,<0.12",
