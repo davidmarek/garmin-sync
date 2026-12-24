@@ -10,7 +10,7 @@ ChatGPT / Dot  ->  OpenAI  <-  tunnel  ->  garmin-sync  ->  Garmin Personal API
 ```
 
 Data is read live from Garmin and never stored here. What the tools return goes
-to OpenAI, including locations. The words used are defined in
+to OpenAI, including health data and where activities started. The words used are defined in
 [`GLOSSARY.md`](GLOSSARY.md).
 
 | Tool | Returns |
@@ -20,6 +20,8 @@ to OpenAI, including locations. The words used are defined in
 | `list_sleep` | Score, times and stages per night |
 | `get_sleep` | One night in detail, with HRV through the night |
 | `get_training_context` | Resting heart rate, HRV and Body Battery per day, VO2 max, heart rate zones |
+
+This is a personal project, not affiliated with Garmin or OpenAI.
 
 ## Setup
 
@@ -41,7 +43,7 @@ You need Docker with Compose.
     (umask 077; mkdir -p ~/.config/garmin-sync; read -rsp 'Key: ' k; printf %s "$k" > ~/.config/garmin-sync/tunnel-key)
     ```
 
-3.  Copy `.env.example` to `.env`, fill in the tunnel ID, and start it:
+3.  Copy `.env.example` to `.env`, fill in the tunnel ID and your time zone, and start it:
 
     ```sh
     docker compose up -d --build
@@ -51,6 +53,9 @@ You need Docker with Compose.
     custom MCP server, and choose the connection **Tunnel** and **No authentication**.
 
 Both containers start again after a reboot.
+
+**Don't publish the server's port.** It has no login of its own: anyone who can reach it can
+read your data. The tunnel reaches it without an open port.
 
 ## Upkeep
 
