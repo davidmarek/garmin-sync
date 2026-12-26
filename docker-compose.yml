@@ -38,7 +38,18 @@ services:
   tunnel:
     image: ghcr.io/openai/tunnel-client:v0.0.23
     user: "${KEY_OWNER:-1000:1000}"
+    # The tunnel gives up for good if the server doesn't answer when it starts, and after a
+    # reboot Docker starts both at once, ignoring depends_on. So wait for the server here.
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        until wget -q -T 3 -O /dev/null http://garmin-sync:8000/health; do sleep 1; done;
+        exec tunnel-client run "$$@"
+      - tunnel
     command: ["--control-plane.api-key=file:/run/tunnel-key"]
+    # Lets the container stop at once while it is still waiting.
+    init: true
     environment:
       - CONTROL_PLANE_TUNNEL_ID=${CONTROL_PLANE_TUNNEL_ID:?set CONTROL_PLANE_TUNNEL_ID in .env}
       - MCP_SERVER_URL=http://garmin-sync:8000/mcp
@@ -47,6 +58,13 @@ services:
     depends_on:
       garmin-sync:
         condition: service_healthy
+    healthcheck:
+      # Running isn't enough: the tunnel must report that it is ready to pass on requests.
+      test: [CMD, wget, -q, -T, "3", -O, /dev/null, "http://127.0.0.1:8080/readyz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      start_interval: 1s
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
