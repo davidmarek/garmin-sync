@@ -52,7 +52,8 @@ You need Docker with Compose.
 4.  While it runs, open [ChatGPT plugins](https://chatgpt.com/plugins) on the web, add a
     custom MCP server, and choose the connection **Tunnel** and **No authentication**.
 
-Both containers start again after a reboot.
+Both containers start again after a reboot. `docker compose ps` shows both as `healthy` when
+they are ready.
 
 **Don't publish the server's port.** It has no login of its own: anyone who can reach it can
 read your data. The tunnel reaches it without an open port.
