@@ -37,7 +37,7 @@ You need Docker with Compose.
 2.  Create a [tunnel](https://platform.openai.com/settings/organization/tunnels) linked to
     your organization and your ChatGPT workspace, and a restricted
     [API key](https://platform.openai.com/settings/organization/api-keys) with Tunnels
-    Read and Use. Save the key:
+    Read and Use. If you give it an expiry date, note it down. Save the key:
 
     ```sh
     (umask 077; mkdir -p ~/.config/garmin-sync; read -rsp 'Key: ' k; printf %s "$k" > ~/.config/garmin-sync/tunnel-key)
@@ -62,6 +62,9 @@ read your data. The tunnel reaches it without an open port.
 
 - **The Garmin key expires** after at most a year. Garmin sends an email a week before,
   and the tools then say that a new key is needed. Repeat step 1; no restart is needed.
+- **The tunnel key can expire too**, if you gave it an expiry date. ChatGPT then can't reach the
+  server, and `docker compose ps` shows the tunnel as `unhealthy` within a few minutes. Create
+  and save a new key as in step 2, then run `docker compose restart tunnel`.
 - **Tools changed?** Refresh the plugin in ChatGPT so that it sees the new list.
 - **Something failed?** Every error, and every note about missing data, ends with a code
   such as `(ref 7f3a9c)`. Find that call, with its arguments and the Garmin request behind it:
