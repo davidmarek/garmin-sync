@@ -59,8 +59,15 @@ services:
       garmin-sync:
         condition: service_healthy
     healthcheck:
-      # Running isn't enough: the tunnel must report that it is ready to pass on requests.
-      test: [CMD, wget, -q, -T, "3", -O, /dev/null, "http://127.0.0.1:8080/readyz"]
+      # Running isn't enough: the tunnel must have started properly, and OpenAI must still
+      # accept its requests. /readyz stays "ready" when the key expires, so check both.
+      test:
+        - CMD-SHELL
+        - >-
+          s=$$(wget -q -T 3 -O - "http://127.0.0.1:8080/health?details=true") &&
+          echo "$$s" | grep -q '"ready":true' &&
+          echo "$$s" | grep -q '"control-plane":{' &&
+          ! echo "$$s" | grep -q '"control-plane":{"status":"degraded"'
       interval: 30s
       timeout: 5s
       start_period: 60s
